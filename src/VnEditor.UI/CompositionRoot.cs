@@ -1,11 +1,11 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Text;
+using System.IO;
 using VnEditor.AppService.History;
 using VnEditor.AppService.Interaction;
 using VnEditor.AppService.Persistence;
 using VnEditor.AppService.Projects;
 using VnEditor.AppService.Projects.Actions;
+using VnEditor.AppService.Scenes;
 using VnEditor.AppService.Sessions;
 using VnEditor.Infrastructure.History;
 using VnEditor.Infrastructure.Persistence;
@@ -13,6 +13,7 @@ using VnEditor.Infrastructure.Projects;
 using VnEditor.Infrastructure.Serialization;
 using VnEditor.UI.Dialogs;
 using VnEditor.UI.Projects;
+using VnEditor.UI.Scenes;
 using VnEditor.UI.Selection;
 using VnEditor.UI.ViewModels;
 using VnEditor.UI.Views;
@@ -20,81 +21,97 @@ using VnEditor.UI.Views;
 namespace VnEditor.UI;
 
 /// <summary>
-/// Compone la finestra principale e le sue dipendenze.
-/// Condivide sessione e persistenza tra le azioni File,
-/// configura la gestione degli errori e rilascia i componenti
-/// alla chiusura della finestra.
+/// Compone la finestra principale, il menu File e la gestione delle scene.
+/// Condivide sessione, history e selezione tra i componenti
+/// e ne gestisce il rilascio alla chiusura della finestra.
 /// </summary>
 public static class CompositionRoot
 {
     /// <summary>
-    /// Costruisce il "motore logico" principale dell'applicazione, assemblando i vari sotto-componenti.
+    /// Crea la finestra principale e collega i suoi componenti.
+    /// Alla chiusura rilascia ViewModel, history e sessione.
     /// </summary>
-    /// <param name="session">Sessione del progetto condivisa con le azioni del menu File.</param>
-    /// <param name="fileMenu">View model del menu File già configurato.</param>
-    /// <returns>Il MainViewModel completamente configurato e pronto all'uso.</returns>
-    private static MainViewModel CreateMainViewModel(ProjectSession session,
-    FileMenuViewModel fileMenu)
-    {
-        WorkspaceSelection selection = new();
-        selection.SelectSection(ProjectSection.Scenes);
-
-        ProjectPanelViewModel projectPanel = new(selection);
-
-        return new MainViewModel(selection, projectPanel, session, fileMenu);
-    }
-    /// <summary>
-    /// Crea la finestra fisica vera e propria (la UI scritta in XAML) e la collega al suo motore logico.
-    /// Alla chiusura della finestra rilascia view model, menu File e sessione.
-    /// </summary>
-    /// <returns>L'istanza della finestra principale pronta per essere mostrata a schermo.</returns>
+    /// <returns>La finestra principale pronta per essere mostrata.</returns>
     public static MainWindow CreateMainWindow()
     {
         MainWindow window = new();
         ProjectSession session = new();
+        SessionProjectHistory history = new(session);
 
-        IProjectDialogs dialogs = new AvaloniaProjectDialogs(window);
+        WorkspaceSelection selection = new();
+        selection.SelectSection(ProjectSection.Scenes);
+
+        AvaloniaProjectDialogs dialogs = new(window);
+
         IProjectPersistence persistence =
             new FileProjectPersistence(new ProjectJsonSerializer());
 
-        string templatePath = Path.Combine(
-            AppContext.BaseDirectory, "resources", "renpy_template");
+        string templatePath = Path.Combine(AppContext.BaseDirectory, "resources", "renpy_template");
 
         ProjectCreationService creationService = new(templatePath);
         ProjectSaveAsService saveAsService = new(templatePath, persistence);
+
         IProjectWorkspace workspace =
             new FileProjectWorkspace(creationService, saveAsService);
 
         FileMenuViewModel fileMenu =
             CreateFileMenuViewModel(session, dialogs, persistence, workspace);
 
-        MainViewModel viewModel = CreateMainViewModel(session, fileMenu);
+        ProjectPanelViewModel projectPanel = new(selection);
+        SceneListViewModel sceneList = new(session, history, selection);
+
+        SceneInteractionCoordinator interactions =
+            CreateSceneInteractionCoordinator(session, history, dialogs);
+
+        ScenesPanelViewModel scenesPanel = new(sceneList, interactions);
+
+        MainViewModel viewModel = new(selection, projectPanel, session, fileMenu, scenesPanel);
         window.DataContext = viewModel;
 
         window.Closed += (_, _) =>
         {
+            scenesPanel.Dispose();
             viewModel.Dispose();
+            sceneList.Dispose();
             fileMenu.Dispose();
+            history.Dispose();
             session.Dispose();
         };
 
         return window;
     }
 
+    private static SceneInteractionCoordinator CreateSceneInteractionCoordinator(ProjectSession session, IProjectHistory history, ISceneDialogs dialogs)
+    {
+        SceneManagementService management = new(session, history);
+        SceneDeletionQuery deletionQuery = new(session, history);
+
+        ICreateSceneInteraction creation =
+            new CreateSceneInteraction(session, management, dialogs);
+
+        IRenameSceneInteraction rename =
+            new RenameSceneInteraction(session, history, management, dialogs);
+
+        IDeleteSceneInteraction deletion =
+            new DeleteSceneInteraction(session, deletionQuery, management, dialogs);
+
+        ISceneEditResultPresenter results = new SceneEditErrorPresenter(dialogs);
+
+        return new SceneInteractionCoordinator(creation, rename, deletion, results);
+    }
+
     /// <summary>
-    /// Costruisce il view model del menu File, creando le azioni Nuovo, Apri,
+    /// Costruisce il ViewModel del menu File, creando le azioni Nuovo, Apri,
     /// Salva, Salva con nome e Chiudi. Ogni azione è avvolta in un
-    /// <see cref="ErrorHandlingProjectFileAction"/> che mostra all'utente un
-    /// dialogo di errore con un messaggio dedicato. Le azioni condividono la
-    /// stessa sessione e lo stesso controllo delle modifiche non salvate.
+    /// ErrorHandlingProjectFileAction che presenta gli errori previsti.
+    /// Le azioni condividono sessione e protezione delle modifiche non salvate.
     /// </summary>
     /// <param name="session">Sessione del progetto condivisa da tutte le azioni.</param>
-    /// <param name="dialogs">Servizio per mostrare dialoghi di conferma, selezione ed errore.</param>
-    /// <param name="persistence">Servizio per leggere e salvare i file di progetto.</param>
-    /// <param name="workspace">Servizio per creare un nuovo progetto e salvarlo in una nuova cartella.</param>
-    /// <returns>Il <see cref="FileMenuViewModel"/> configurato con tutte le azioni File.</returns>
-    private static FileMenuViewModel CreateFileMenuViewModel(ProjectSession session,
-    IProjectDialogs dialogs, IProjectPersistence persistence, IProjectWorkspace workspace)
+    /// <param name="dialogs">Dialoghi di conferma, selezione ed errore.</param>
+    /// <param name="persistence">Servizio per leggere e salvare i progetti.</param>
+    /// <param name="workspace">Servizio per creare e copiare le cartelle di progetto.</param>
+    /// <returns>Il ViewModel del menu File configurato.</returns>
+    private static FileMenuViewModel CreateFileMenuViewModel(ProjectSession session, IProjectDialogs dialogs, IProjectPersistence persistence, IProjectWorkspace workspace)
     {
         IProjectHistoryFactory historyFactory = new PassThroughProjectHistoryFactory();
         ProjectFileErrorPresenter errors = new(dialogs);

@@ -83,6 +83,25 @@ public sealed class Project
         return scene;
     }
 
+    public bool RemoveScene(string sceneId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sceneId);
+
+        int sceneIndex = Scenes.FindIndex(scene => scene.Id == sceneId);
+
+        if (sceneIndex < 0)
+            return false;
+
+        Scenes.RemoveAt(sceneIndex);
+
+        if (Scenes.Count == 0 || StartSceneId == sceneId)
+        {
+            StartSceneId = Scenes.FirstOrDefault()?.Id;
+        }
+
+        return true;
+    }
+
     public NumberVariable AddNumberVariable(string name, decimal initialValue)
     {
         NumberVariable variable = new()

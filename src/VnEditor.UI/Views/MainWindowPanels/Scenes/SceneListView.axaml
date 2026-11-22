@@ -1,0 +1,107 @@
+﻿<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:VnEditor.UI.ViewModels"
+             x:Class="VnEditor.UI.Views.MainWindowPanels.Scenes.SceneListView"
+             x:DataType="vm:ScenesPanelViewModel">
+
+	<Grid RowDefinitions="Auto,*">
+		<Grid Grid.Row="0"
+              Margin="0,0,0,8"
+              RowDefinitions="Auto,Auto"
+              ColumnDefinitions="*,*">
+			<Button Grid.Row="0"
+                    Grid.ColumnSpan="2"
+                    Content="New scene"
+                    Command="{Binding CreateCommand}"
+                    Margin="0,0,0,6"
+                    Padding="6,4"
+                    MinWidth="0"
+                    FontSize="13"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center"
+                    Background="#E9EDFF"
+                    Foreground="#1C2850" />
+
+			<Button Grid.Row="1"
+                    Grid.Column="0"
+                    Content="Rename"
+                    Command="{Binding RenameCommand}"
+                    Margin="0,0,3,0"
+                    Padding="6,4"
+                    MinWidth="0"
+                    FontSize="13"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" />
+
+			<Button Grid.Row="1"
+                    Grid.Column="1"
+                    Content="Delete"
+                    Command="{Binding DeleteCommand}"
+                    Margin="3,0,0,0"
+                    Padding="6,4"
+                    MinWidth="0"
+                    FontSize="13"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" />
+		</Grid>
+
+		<Border Grid.Row="1"
+                Background="White"
+                BorderBrush="#D9DEEA"
+                BorderThickness="1"
+                CornerRadius="6"
+                IsEnabled="{Binding !IsBusy}">
+			<Grid>
+				<ListBox ItemsSource="{Binding SceneList.Items}"
+                         SelectedItem="{Binding SceneList.SelectedScene, Mode=TwoWay}"
+                         SelectionMode="Single"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto">
+					<ListBox.Styles>
+						<Style Selector="ListBoxItem">
+							<Setter Property="HorizontalContentAlignment" Value="Stretch" />
+							<Setter Property="Padding" Value="8,6" />
+						</Style>
+					</ListBox.Styles>
+
+					<ListBox.ItemTemplate>
+						<DataTemplate x:DataType="vm:SceneListItem">
+							<Grid ColumnDefinitions="*,Auto">
+								<TextBlock Grid.Column="0"
+                                           Text="{Binding Name}"
+                                           ToolTip.Tip="{Binding Name}"
+                                           Margin="0,0,8,0"
+                                           FontSize="13"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" />
+
+								<Border Grid.Column="1"
+                                        Padding="6,2"
+                                        Background="#E9EDFF"
+                                        CornerRadius="4"
+                                        VerticalAlignment="Center"
+                                        IsVisible="{Binding IsStartScene}"
+                                        ToolTip.Tip="Starting scene">
+									<TextBlock Text="Start"
+                                               FontSize="11"
+                                               Foreground="#1C2850" />
+								</Border>
+							</Grid>
+						</DataTemplate>
+					</ListBox.ItemTemplate>
+				</ListBox>
+
+				<TextBlock Text="No scenes yet."
+                           IsVisible="{Binding SceneList.IsEmpty}"
+                           IsHitTestVisible="False"
+                           Margin="12"
+                           Foreground="#66718B"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           TextWrapping="Wrap" />
+			</Grid>
+		</Border>
+	</Grid>
+</UserControl>
