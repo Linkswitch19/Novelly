@@ -139,6 +139,40 @@ public sealed class Project
         return variable;
     }
 
+    public bool MoveScene(string sceneId, int destinationIndex)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sceneId);
+
+        int sourceIndex = Scenes.FindIndex(scene => scene.Id == sceneId);
+
+        if (sourceIndex < 0)
+            return false;
+
+        ArgumentOutOfRangeException.ThrowIfNegative(destinationIndex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(destinationIndex, Scenes.Count);
+
+        if (sourceIndex == destinationIndex)
+            return false;
+
+        Scene scene = Scenes[sourceIndex];
+        Scenes.RemoveAt(sourceIndex);
+        Scenes.Insert(destinationIndex, scene);
+
+        return true;
+    }
+
+    public bool SetStartScene(string sceneId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sceneId);
+
+        if (StartSceneId == sceneId || FindScene(sceneId) is null)
+            return false;
+
+        StartSceneId = sceneId;
+
+        return true;
+    }
+
 
 
 

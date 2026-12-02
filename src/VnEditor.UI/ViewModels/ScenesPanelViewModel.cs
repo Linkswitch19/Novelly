@@ -3,8 +3,6 @@ using CommunityToolkit.Mvvm.Input;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Reflection.Metadata;
-using System.Text;
 using VnEditor.AppService.Scenes;
 using VnEditor.UI.Scenes;
 
@@ -12,29 +10,30 @@ namespace VnEditor.UI.ViewModels;
 
 /// <summary>
 /// Compone l'elenco delle scene e il coordinatore delle interazioni.
-/// Gestisce l'abilitazione dei comandi, impedisce operazioni contemporanee
-/// e seleziona la scena appena creata.
-/// Annulla le interazioni pendenti quando viene rilasciato.
+/// Gestisce la disponibilità dei comandi e del riordino, seleziona la scena
+/// appena creata e annulla le interazioni pendenti quando viene rilasciato.
 /// </summary>
 public sealed partial class ScenesPanelViewModel : ViewModelBase, IDisposable
 {
-    /// <summary>Coordinatore che esegue le interazioni con l'utente (creazione, rinomina, eliminazione).</summary>
+    /// <summary>Coordinatore delle interazioni sulle scene.</summary>
     private readonly SceneInteractionCoordinator _interactions;
 
-    /// <summary>Sorgente di annullamento legata alla vita del pannello; viene cancellata nel <see cref="Dispose"/>.</summary>
+    /// <summary>Sorgente di annullamento legata alla vita del pannello.</summary>
     private readonly CancellationTokenSource _lifetime = new();
 
-    /// <summary>Vale <c>true</c> dopo <see cref="Dispose"/>; i comandi non sono più eseguibili.</summary>
+    /// <summary>Vale <c>true</c> dopo <see cref="Dispose"/>.</summary>
     private bool _isDisposed;
 
     /// <summary>
-    /// Indica se è in corso un'operazione. Mentre è <c>true</c> i comandi sono disabilitati,
-    /// così non possono partire operazioni contemporanee.
+    /// Indica se è in corso un'operazione. Mentre è <c>true</c>,
+    /// i comandi e il riordino sono disabilitati.
     /// </summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(CreateCommand))]
     [NotifyCanExecuteChangedFor(nameof(RenameCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeleteCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SetStartSceneCommand))]
+    [NotifyPropertyChangedFor(nameof(CanMoveScenes))]
     private bool _isBusy;
 
     /// <summary>
@@ -57,6 +56,33 @@ public sealed partial class ScenesPanelViewModel : ViewModelBase, IDisposable
 
     /// <summary>Elenco delle scene mostrato dal pannello.</summary>
     public SceneListViewModel SceneList { get; }
+
+    public bool CanMoveScenes => CanStart() && SceneList.Items.Count > 1;
+
+    public SceneDragRequest? BeginMove(SceneListItem scene)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+
+        if (!CanMoveScenes || !SceneList.Items.Any(item => ReferenceEquals(item, scene)))
+            return null;
+
+        return this._interactions.BeginMove(scene.SceneId);
+    }
+
+    public bool CanDropScene(SceneDragRequest request, int insertionIndex)
+    {
+        return TryGetMoveDestination(request, insertionIndex, out _);
+    }
+
+    public bool DropScene(SceneDragRequest request, int insertionIndex)
+    {
+        if (!TryGetMoveDestination(request, insertionIndex, out int destinationIndex))
+            return false;
+
+        SceneEditResult result = this._interactions.MoveScene(request, destinationIndex);
+
+        return result.HasChanges;
+    }
 
     /// <summary>
     /// Crea una nuova scena. Se l'operazione produce modifiche e il pannello non è stato rilasciato,
@@ -104,6 +130,15 @@ public sealed partial class ScenesPanelViewModel : ViewModelBase, IDisposable
         return RunAsync(token => this._interactions.DeleteAsync(sceneId, token));
     }
 
+    [RelayCommand(CanExecute = nameof(CanSetStartScene))]
+    private Task SetStartSceneAsync()
+    {
+        if (SceneList.SelectedScene is not { IsStartScene: false } scene)
+            return Task.CompletedTask;
+
+        return RunAsync(token => this._interactions.SetStartSceneAsync(scene.SceneId, token));
+    }
+
     /// <summary>
     /// Rilascia il pannello: annulla le interazioni pendenti, rimuove l'iscrizione agli eventi
     /// e aggiorna i comandi. Chiamate ripetute non hanno effetto.
@@ -121,6 +156,7 @@ public sealed partial class ScenesPanelViewModel : ViewModelBase, IDisposable
         this._lifetime.Dispose();
 
         NotifyCommands();
+        OnPropertyChanged(nameof(CanMoveScenes));
     }
 
     /// <summary>Indica se si può avviare un'operazione: pannello attivo, non occupato e progetto aperto.</summary>
@@ -135,6 +171,41 @@ public sealed partial class ScenesPanelViewModel : ViewModelBase, IDisposable
     private bool CanEditSelected()
     {
         return CanStart() && SceneList.SelectedScene is not null;
+    }
+
+    private bool CanSetStartScene()
+    {
+        return CanStart() && SceneList.SelectedScene is { IsStartScene: false };
+    }
+
+    private bool TryGetMoveDestination(SceneDragRequest request, int insertionIndex, out int destinationIndex)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        destinationIndex = -1;
+        IReadOnlyList<SceneListItem> items = SceneList.Items;
+
+        if (!CanMoveScenes || insertionIndex < 0 || insertionIndex > items.Count)
+            return false;
+
+        if (!this._interactions.IsMoveCurrent(request))
+            return false;
+
+        for (int sourceIndex = 0; sourceIndex < items.Count; sourceIndex++)
+        {
+            if (items[sourceIndex].SceneId != request.SceneId)
+                continue;
+
+            int finalIndex = insertionIndex > sourceIndex ? insertionIndex - 1 : insertionIndex;
+
+            if (finalIndex == sourceIndex)
+                return false;
+
+            destinationIndex = finalIndex;
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -166,13 +237,16 @@ public sealed partial class ScenesPanelViewModel : ViewModelBase, IDisposable
         }
     }
 
-    /// <summary>Aggiorna i comandi quando cambia una proprietà dell'elenco che ne influenza la disponibilità.</summary>
+    /// <summary>Aggiorna le azioni disponibili quando cambia una proprietà dell'elenco.</summary>
     /// <param name="sender">Origine dell'evento.</param>
     /// <param name="eventArgs">Argomenti dell'evento, con il nome della proprietà modificata.</param>
     private void OnSceneListChanged(object? sender, PropertyChangedEventArgs eventArgs)
     {
         if (this._isDisposed)
             return;
+
+        if (string.IsNullOrEmpty(eventArgs.PropertyName) || eventArgs.PropertyName == nameof(SceneListViewModel.Items))
+            OnPropertyChanged(nameof(CanMoveScenes));
 
         if (AffectsCommandAvailability(eventArgs.PropertyName))
             NotifyCommands();
@@ -197,6 +271,6 @@ public sealed partial class ScenesPanelViewModel : ViewModelBase, IDisposable
         CreateCommand.NotifyCanExecuteChanged();
         RenameCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
+        SetStartSceneCommand.NotifyCanExecuteChanged();
     }
-
 }

@@ -114,6 +114,27 @@ public sealed class SceneReferenceFinderTests
     }
 
     [Fact]
+    public void MovingScene_PreservesIncomingReferenceToStableTarget()
+    {
+        string targetId = _target.Id;
+        Block block = new ReferencingTestBlock(new SceneReference(targetId, "Continue"));
+        _source.Blocks.Add(block);
+
+        IncomingSceneReference before = Assert.Single(
+            SceneReferenceFinder.FindIncomingReferences(_project, targetId));
+
+        Assert.True(_project.MoveScene(_source.Id, 0));
+
+        IncomingSceneReference after = Assert.Single(
+            SceneReferenceFinder.FindIncomingReferences(_project, targetId));
+
+        Assert.Same(_source, _project.Scenes[0]);
+        Assert.Same(_target, _project.Scenes[1]);
+        Assert.Same(block, Assert.Single(_source.Blocks));
+        Assert.Equal(before, after);
+    }
+
+    [Fact]
     public void SelfReference_IsIncluded()
     {
         Block block = new ReferencingTestBlock(

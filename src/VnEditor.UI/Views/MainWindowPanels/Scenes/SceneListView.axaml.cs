@@ -12,5 +12,6 @@ public partial class SceneListView : UserControl
     public SceneListView()
     {
         InitializeComponent();
+        _ = new SceneListDragDrop(SceneItems, SceneDropIndicatorLayer, SceneDropIndicator);
     }
 }

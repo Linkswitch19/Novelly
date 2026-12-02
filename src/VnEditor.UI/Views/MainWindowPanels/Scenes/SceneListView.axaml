@@ -7,8 +7,9 @@
 	<Grid RowDefinitions="Auto,*">
 		<Grid Grid.Row="0"
               Margin="0,0,0,8"
-              RowDefinitions="Auto,Auto"
+              RowDefinitions="Auto,Auto,Auto"
               ColumnDefinitions="*,*">
+
 			<Button Grid.Row="0"
                     Grid.ColumnSpan="2"
                     Content="New scene"
@@ -43,6 +44,17 @@
                     FontSize="13"
                     HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Center" />
+
+			<Button Grid.Row="2"
+                    Grid.ColumnSpan="2"
+                    Content="Set as starting scene"
+                    Command="{Binding SetStartSceneCommand}"
+                    Margin="0,6,0,0"
+                    Padding="6,4"
+                    MinWidth="0"
+                    FontSize="13"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" />
 		</Grid>
 
 		<Border Grid.Row="1"
@@ -52,7 +64,9 @@
                 CornerRadius="6"
                 IsEnabled="{Binding !IsBusy}">
 			<Grid>
-				<ListBox ItemsSource="{Binding SceneList.Items}"
+				<ListBox x:Name="SceneItems"
+                         DragDrop.AllowDrop="True"
+                         ItemsSource="{Binding SceneList.Items}"
                          SelectedItem="{Binding SceneList.SelectedScene, Mode=TwoWay}"
                          SelectionMode="Single"
                          Background="Transparent"
@@ -68,8 +82,25 @@
 
 					<ListBox.ItemTemplate>
 						<DataTemplate x:DataType="vm:SceneListItem">
-							<Grid ColumnDefinitions="*,Auto">
-								<TextBlock Grid.Column="0"
+							<Grid ColumnDefinitions="Auto,*,Auto">
+								<Border Grid.Column="0"
+                                        Classes="sceneDragHandle"
+                                        Background="Transparent"
+                                        Cursor="SizeAll"
+                                        Width="20"
+                                        Margin="0,0,6,0"
+                                        IsEnabled="{Binding $parent[ListBox].((vm:ScenesPanelViewModel)DataContext).CanMoveScenes}"
+                                        ToolTip.Tip="Drag to reorder">
+									<PathIcon Width="10"
+                                              Height="14"
+                                              Foreground="#66718B"
+                                              IsHitTestVisible="False"
+                                              Data="M 0,0 H 2 V 2 H 0 Z M 4,0 H 6 V 2 H 4 Z
+                                                    M 0,4 H 2 V 6 H 0 Z M 4,4 H 6 V 6 H 4 Z
+                                                    M 0,8 H 2 V 10 H 0 Z M 4,8 H 6 V 10 H 4 Z" />
+								</Border>
+
+								<TextBlock Grid.Column="1"
                                            Text="{Binding Name}"
                                            ToolTip.Tip="{Binding Name}"
                                            Margin="0,0,8,0"
@@ -77,7 +108,7 @@
                                            VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis" />
 
-								<Border Grid.Column="1"
+								<Border Grid.Column="2"
                                         Padding="6,2"
                                         Background="#E9EDFF"
                                         CornerRadius="4"
@@ -92,6 +123,16 @@
 						</DataTemplate>
 					</ListBox.ItemTemplate>
 				</ListBox>
+
+				<Canvas x:Name="SceneDropIndicatorLayer"
+                        ClipToBounds="True"
+                        IsHitTestVisible="False">
+					<Border x:Name="SceneDropIndicator"
+                            Height="2"
+                            Background="#4F63D9"
+                            CornerRadius="1"
+                            IsVisible="False" />
+				</Canvas>
 
 				<TextBlock Text="No scenes yet."
                            IsVisible="{Binding SceneList.IsEmpty}"

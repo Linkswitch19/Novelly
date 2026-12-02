@@ -97,7 +97,9 @@ public static class CompositionRoot
 
         ISceneEditResultPresenter results = new SceneEditErrorPresenter(dialogs);
 
-        return new SceneInteractionCoordinator(creation, rename, deletion, results);
+        SceneOrderingInteraction ordering = new(session, management);
+
+        return new SceneInteractionCoordinator(creation, rename, deletion, results, ordering);
     }
 
     /// <summary>

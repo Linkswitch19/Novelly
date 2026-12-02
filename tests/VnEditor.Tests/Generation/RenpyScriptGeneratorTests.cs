@@ -43,6 +43,32 @@ public class RenpyScriptGeneratorTests
     }
 
     [Fact]
+    public void ReorderedScenes_EmitLabelsInOrderAndJumpToStartingScene()
+    {
+        Scene opening = _project.AddScene("Opening");
+        Scene alternate = _project.AddScene("Alternate");
+        Scene ending = _project.AddScene("Ending");
+
+        Assert.True(_project.SetStartScene(alternate.Id));
+        Assert.True(_project.MoveScene(ending.Id, 0));
+
+        AssertScript(
+            "label start:",
+            $"    jump {alternate.Id}",
+            "",
+            $"label {ending.Id}:",
+            "    return",
+            "",
+            $"label {opening.Id}:",
+            "    return",
+            "",
+            $"label {alternate.Id}:",
+            "    return",
+            "",
+            "");
+    }
+
+    [Fact]
     public void UnProgettoConTuttiIBlocchiAttualiGeneraLoScriptRigaPerRiga()
     {
         Character anna = _project.AddCharacter("Anna");

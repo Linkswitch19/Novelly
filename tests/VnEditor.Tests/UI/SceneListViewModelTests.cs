@@ -4,6 +4,7 @@ using System.IO;
 using NSubstitute;
 using VnEditor.AppService.History;
 using VnEditor.AppService.Projects.Actions;
+using VnEditor.AppService.Scenes;
 using VnEditor.AppService.Sessions;
 using VnEditor.Domain;
 using VnEditor.Domain.Scenes;
@@ -445,14 +446,16 @@ public sealed class SceneListViewModelTests : IDisposable
         return new FileMenuViewModel(session, action, action, action, action, action);
     }
 
-    private static ScenesPanelViewModel CreateScenesPanel(SceneListViewModel sceneList)
+    private ScenesPanelViewModel CreateScenesPanel(SceneListViewModel sceneList)
     {
         ICreateSceneInteraction creation = Substitute.For<ICreateSceneInteraction>();
         IRenameSceneInteraction rename = Substitute.For<IRenameSceneInteraction>();
         IDeleteSceneInteraction deletion = Substitute.For<IDeleteSceneInteraction>();
         ISceneEditResultPresenter results = Substitute.For<ISceneEditResultPresenter>();
 
-        SceneInteractionCoordinator interactions = new(creation, rename, deletion, results);
+        SceneManagementService management = new(_session, _history);
+        SceneOrderingInteraction ordering = new(_session, management);
+        SceneInteractionCoordinator interactions = new(creation, rename, deletion, results, ordering);
 
         return new ScenesPanelViewModel(sceneList, interactions);
     }

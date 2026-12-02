@@ -45,7 +45,7 @@ public sealed class SceneEditErrorPresenterTests
     [InlineData(
         SceneEditStatus.StaleContext,
         "Project changed",
-        "The project changed while the dialog was open. Please try again.")]
+        "The project changed before the scene could be updated. Please try again.")]
     [InlineData(
         SceneEditStatus.Referenced,
         "Scene is in use",

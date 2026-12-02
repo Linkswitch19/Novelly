@@ -17,5 +17,7 @@ public enum SceneEditStatus
     InvalidName,
     SceneNotFound,
     StaleContext,
-    Referenced
+    Referenced,
+    InvalidDestination
+
 }
