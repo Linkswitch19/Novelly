@@ -65,8 +65,8 @@ public sealed class ScenesPanelViewModelTests : IDisposable
             Arg.Any<SceneEditResult>(), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
 
-        SceneInteractionCoordinator interactions =
-            new(_creation, _rename, _deletion, _results);
+        SceneOrderingInteraction ordering = new(_session, _management);
+        SceneInteractionCoordinator interactions = new(_creation, _rename, _deletion, _results, ordering);
 
         _viewModel = new ScenesPanelViewModel(_sceneList, interactions);
     }
@@ -208,6 +208,105 @@ public sealed class ScenesPanelViewModelTests : IDisposable
             selected.Id, Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task SetStartScene_UpdatesBadgeAndPreservesSelectedBlock()
+    {
+        Scene opening = _project.AddScene("Opening");
+        Scene alternate = _project.AddScene("Alternate");
+        DialogueBlock block = AddDialogue(alternate);
+
+        ActivateProject();
+        _selection.SelectBlock(alternate.Id, block.Id);
+        SelectionState originalSelection = _selection.Current;
+
+        Assert.True(_viewModel.SetStartSceneCommand.CanExecute(null));
+
+        await _viewModel.SetStartSceneCommand.ExecuteAsync(null);
+
+        Assert.Equal(alternate.Id, _project.StartSceneId);
+        Assert.Same(originalSelection, _selection.Current);
+        Assert.Equal(block.Id, _selection.Current.BlockId);
+        Assert.False(_sceneList.Items.Single(item => item.SceneId == opening.Id).IsStartScene);
+
+        SceneListItem selectedRow = Assert.IsType<SceneListItem>(_sceneList.SelectedScene);
+        Assert.Equal(alternate.Id, selectedRow.SceneId);
+        Assert.True(selectedRow.IsStartScene);
+        Assert.False(_viewModel.SetStartSceneCommand.CanExecute(null));
+        Assert.True(_session.IsModified);
+
+        long revision = _session.CaptureSavePoint();
+        await _viewModel.SetStartSceneCommand.ExecuteAsync(null);
+
+        Assert.Equal(revision, _session.CaptureSavePoint());
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(3, 2)]
+    public void DropScene_MovesToEitherEndAndPreservesSelectedBlock(int insertionIndex, int expectedIndex)
+    {
+        Scene selected = _project.AddScene("Selected");
+        Scene moving = _project.AddScene("Moving");
+        Scene last = _project.AddScene("Last");
+        DialogueBlock block = AddDialogue(selected);
+
+        ActivateProject();
+        _selection.SelectBlock(selected.Id, block.Id);
+        SelectionState originalSelection = _selection.Current;
+        long revision = _session.CaptureSavePoint();
+
+        SceneDragRequest request = Assert.IsType<SceneDragRequest>(_viewModel.BeginMove(_sceneList.Items[1]));
+
+        Assert.False(_viewModel.CanDropScene(request, 1));
+        Assert.False(_viewModel.CanDropScene(request, 2));
+        Assert.False(_viewModel.DropScene(request, 1));
+        Assert.False(_viewModel.DropScene(request, 2));
+        Assert.Equal(revision, _session.CaptureSavePoint());
+        Assert.False(_session.IsModified);
+
+        Assert.True(_viewModel.CanDropScene(request, insertionIndex));
+        Assert.True(_viewModel.DropScene(request, insertionIndex));
+
+        Assert.Same(moving, _project.Scenes[expectedIndex]);
+        Assert.Equal(
+            new[] { selected.Id, last.Id },
+            _project.Scenes.Where(scene => scene.Id != moving.Id).Select(scene => scene.Id));
+        Assert.Equal(
+            _project.Scenes.Select(scene => scene.Id),
+            _sceneList.Items.Select(item => item.SceneId));
+        Assert.Equal(selected.Id, _project.StartSceneId);
+        Assert.Equal(selected.Id, _sceneList.SelectedScene?.SceneId);
+        Assert.Same(originalSelection, _selection.Current);
+        Assert.Equal(block.Id, _selection.Current.BlockId);
+        Assert.True(_session.IsModified);
+    }
+
+    [Fact]
+    public void DropScene_RejectsDragFromPreviousProjectEvenWhenIdsMatch()
+    {
+        _project.AddScene("First");
+        Scene moving = _project.AddScene("Second");
+        ActivateProject();
+
+        SceneDragRequest request = Assert.IsType<SceneDragRequest>(_viewModel.BeginMove(_sceneList.Items[1]));
+
+        Project replacement = new() { Title = "Replacement story" };
+        Scene first = replacement.AddScene("Replacement first");
+        Scene second = replacement.AddScene("Replacement second");
+        Assert.Equal(moving.Id, second.Id);
+
+        _session.SetProject(new PassThroughProjectHistory(replacement), _projectFolder, isSaved: true);
+        long revision = _session.CaptureSavePoint();
+
+        Assert.True(_viewModel.CanMoveScenes);
+        Assert.False(_viewModel.CanDropScene(request, 0));
+        Assert.False(_viewModel.DropScene(request, 0));
+        Assert.Same(first, replacement.Scenes[0]);
+        Assert.Same(second, replacement.Scenes[1]);
+        Assert.Equal(revision, _session.CaptureSavePoint());
+        Assert.False(_session.IsModified);
+    }
+
     [Theory]
     [InlineData("create", null)]
     [InlineData("create", SceneEditStatus.InvalidName)]
@@ -249,9 +348,14 @@ public sealed class ScenesPanelViewModelTests : IDisposable
     [Fact]
     public async Task PendingOperation_BlocksOtherCommandsUntilCompletion()
     {
+        _project.AddScene("Opening");
         Scene selected = _project.AddScene("Selected");
         ActivateProject();
         _sceneList.SelectScene(selected.Id);
+
+        SceneListItem selectedRow = Assert.IsType<SceneListItem>(_sceneList.SelectedScene);
+        SceneDragRequest request = Assert.IsType<SceneDragRequest>(_viewModel.BeginMove(selectedRow));
+        Assert.True(_viewModel.SetStartSceneCommand.CanExecute(null));
 
         TaskCompletionSource<SceneEditResult?> completion =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -265,7 +369,9 @@ public sealed class ScenesPanelViewModelTests : IDisposable
         {
             Assert.True(_viewModel.IsBusy);
             AssertCommandsDisabled();
-
+            Assert.Null(_viewModel.BeginMove(selectedRow));
+            Assert.False(_viewModel.DropScene(request, 0));
+            await _viewModel.SetStartSceneCommand.ExecuteAsync(null);
             await _viewModel.RenameCommand.ExecuteAsync(null);
             await _viewModel.DeleteCommand.ExecuteAsync(null);
             await _viewModel.CreateCommand.ExecuteAsync(null);
@@ -282,6 +388,8 @@ public sealed class ScenesPanelViewModelTests : IDisposable
         Assert.True(_viewModel.CreateCommand.CanExecute(null));
         Assert.True(_viewModel.RenameCommand.CanExecute(null));
         Assert.True(_viewModel.DeleteCommand.CanExecute(null));
+        Assert.True(_viewModel.SetStartSceneCommand.CanExecute(null));
+        Assert.True(_viewModel.CanMoveScenes);
         Assert.False(_session.IsModified);
 
         await _creation.Received(1).ExecuteAsync(Arg.Any<CancellationToken>());
@@ -518,6 +626,8 @@ public sealed class ScenesPanelViewModelTests : IDisposable
         Assert.False(_viewModel.CreateCommand.CanExecute(null));
         Assert.False(_viewModel.RenameCommand.CanExecute(null));
         Assert.False(_viewModel.DeleteCommand.CanExecute(null));
+        Assert.False(_viewModel.SetStartSceneCommand.CanExecute(null));
+        Assert.False(_viewModel.CanMoveScenes);
     }
 
     private async Task AssertNoInteractionsAsync()

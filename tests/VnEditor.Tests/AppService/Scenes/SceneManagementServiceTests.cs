@@ -89,6 +89,82 @@ public sealed class SceneManagementServiceTests : IDisposable
             "Create scene", Arg.Any<Action<Project>>(), null);
     }
 
+    [Fact]
+    public void MoveScene_UsesHistoryOnceAndPreservesStartingScene()
+    {
+        Scene opening = _project.AddScene("Opening");
+        Scene alternate = _project.AddScene("Alternate");
+        Dictionary<string, int> counters = _project.IdCounters;
+        long revision = ActivateProject();
+
+        SceneEditResult result = _service.Execute(new MoveSceneCommand(alternate.Id, 0), revision);
+
+        Assert.Equal(SceneEditStatus.Succeeded, result.Status);
+        Assert.Equal(alternate.Id, result.SceneId);
+        Assert.Same(alternate, _project.Scenes[0]);
+        Assert.Same(opening, _project.Scenes[1]);
+        Assert.Equal(opening.Id, _project.StartSceneId);
+        Assert.Equal(counters, _project.IdCounters);
+        Assert.True(_session.IsModified);
+        Assert.Equal(revision + 1, _session.CaptureSavePoint());
+
+        _historySpy.Received(1).Edit("Reorder scene", Arg.Any<Action<Project>>(), null);
+    }
+
+    [Fact]
+    public void SetStartScene_UsesHistoryOnceAndPreservesSceneOrder()
+    {
+        Scene opening = _project.AddScene("Opening");
+        Scene alternate = _project.AddScene("Alternate");
+        long revision = ActivateProject();
+
+        SceneEditResult result = _service.Execute(new SetStartSceneCommand(alternate.Id), revision);
+
+        Assert.Equal(SceneEditStatus.Succeeded, result.Status);
+        Assert.Equal(alternate.Id, result.SceneId);
+        Assert.Equal(alternate.Id, _project.StartSceneId);
+        Assert.Same(opening, _project.Scenes[0]);
+        Assert.Same(alternate, _project.Scenes[1]);
+        Assert.True(_session.IsModified);
+        Assert.Equal(revision + 1, _session.CaptureSavePoint());
+
+        _historySpy.Received(1).Edit("Set starting scene", Arg.Any<Action<Project>>(), null);
+    }
+
+    [Theory]
+    [InlineData(-1, SceneEditStatus.InvalidDestination)]
+    [InlineData(0, SceneEditStatus.Unchanged)]
+    [InlineData(2, SceneEditStatus.InvalidDestination)]
+    public void MoveScene_InvalidOrUnchangedDestinationDoesNotEnterHistory(int destinationIndex, SceneEditStatus expectedStatus)
+    {
+        Scene opening = _project.AddScene("Opening");
+        _project.AddScene("Alternate");
+        long revision = ActivateProject();
+
+        AssertNoEdit(new MoveSceneCommand(opening.Id, destinationIndex), revision, expectedStatus);
+    }
+
+    [Fact]
+    public void SetStartScene_AlreadyStartingSceneDoesNotEnterHistory()
+    {
+        Scene opening = _project.AddScene("Opening");
+        long revision = ActivateProject();
+
+        AssertNoEdit(new SetStartSceneCommand(opening.Id), revision, SceneEditStatus.Unchanged);
+    }
+
+    [Fact]
+    public void SceneOrderingCommands_RejectDeletedSceneWithoutEnteringHistory()
+    {
+        _project.AddScene("Opening");
+        Scene deleted = _project.AddScene("Deleted");
+        Assert.True(_project.RemoveScene(deleted.Id));
+        long revision = ActivateProject();
+
+        AssertNoEdit(new MoveSceneCommand(deleted.Id, 0), revision, SceneEditStatus.SceneNotFound);
+        AssertNoEdit(new SetStartSceneCommand(deleted.Id), revision, SceneEditStatus.SceneNotFound);
+    }
+
     [Theory]
     [InlineData(SceneEditStatus.InvalidName)]
     [InlineData(SceneEditStatus.SceneNotFound)]

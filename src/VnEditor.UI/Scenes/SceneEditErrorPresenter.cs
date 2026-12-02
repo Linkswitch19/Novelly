@@ -69,7 +69,7 @@ public sealed class SceneEditErrorPresenter : ISceneEditResultPresenter
                 ("Scene unavailable", "This scene is no longer available. Select another scene and try again."),
 
             SceneEditStatus.StaleContext =>
-                ("Project changed", "The project changed while the dialog was open. Please try again."),
+                 ("Project changed", "The project changed before the scene could be updated. Please try again."),
 
             SceneEditStatus.Referenced =>
                 ("Scene is in use", "Other scenes lead to this scene. Update their destinations before deleting it."),

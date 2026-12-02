@@ -67,6 +67,30 @@ public sealed class FileProjectPersistenceTests : IDisposable
     }
 
     [Fact]
+    public async Task ReorderedScenesAndStartingSceneRoundTripThroughDisk()
+    {
+        Project original = new() { Title = "Story" };
+        Scene opening = original.AddScene("Opening");
+        Scene alternate = original.AddScene("Alternate");
+        Scene ending = original.AddScene("Ending");
+        Dictionary<string, int> counters = original.IdCounters;
+
+        await _persistence.SaveAsync(original, _folder);
+
+        Assert.True(original.SetStartScene(alternate.Id));
+        Assert.True(original.MoveScene(ending.Id, 0));
+
+        await _persistence.SaveAsync(original, _folder);
+        Project restored = await _persistence.LoadAsync(_folder);
+
+        Assert.Equal(
+            new[] { ending.Id, opening.Id, alternate.Id },
+            restored.Scenes.Select(scene => scene.Id));
+        Assert.Equal(alternate.Id, restored.StartSceneId);
+        Assert.Equal(counters, restored.IdCounters);
+    }
+
+    [Fact]
     public async Task InvalidAssetPathDoesNotChangePreviousSave()
     {
         await _persistence.SaveAsync(new Project { Title = "Valid" }, _folder);

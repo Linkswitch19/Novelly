@@ -5,6 +5,12 @@ using NSubstitute;
 using VnEditor.AppService.Scenes;
 using VnEditor.UI.Scenes;
 using Xunit;
+using System.IO;
+using VnEditor.AppService.History;
+using VnEditor.AppService.Sessions;
+using VnEditor.Domain;
+using VnEditor.Domain.Scenes;
+using VnEditor.Infrastructure.History;
 
 namespace VnEditor.Tests.UI.Scenes;
 
@@ -13,7 +19,7 @@ namespace VnEditor.Tests.UI.Scenes;
 /// Controlla annullamento, attesa dei collaboratori e propagazione
 /// degli errori, preservando i risultati già restituiti.
 /// </summary>
-public sealed class SceneInteractionCoordinatorTests
+public sealed class SceneInteractionCoordinatorTests : IDisposable
 {
     private const string SceneId = "scene_42";
 
@@ -28,7 +34,8 @@ public sealed class SceneInteractionCoordinatorTests
 
     private readonly ISceneEditResultPresenter _results =
         Substitute.For<ISceneEditResultPresenter>();
-
+    private readonly ProjectSession _session = new();
+    private readonly SessionProjectHistory _history;
     private readonly SceneInteractionCoordinator _coordinator;
 
     public SceneInteractionCoordinatorTests()
@@ -39,8 +46,11 @@ public sealed class SceneInteractionCoordinatorTests
             Arg.Any<SceneEditResult>(), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
 
-        _coordinator = new SceneInteractionCoordinator(
-            _creation, _rename, _deletion, _results);
+        _history = new SessionProjectHistory(_session);
+        SceneManagementService management = new(_session, _history);
+        SceneOrderingInteraction ordering = new(_session, management);
+
+        _coordinator = new SceneInteractionCoordinator(_creation, _rename, _deletion, _results, ordering);
     }
 
     [Fact]
@@ -119,6 +129,47 @@ public sealed class SceneInteractionCoordinatorTests
         await _results.Received(1).PresentAsync(
             Arg.Is<SceneEditResult>(result => ReferenceEquals(result, expected)),
             cancellation.Token);
+    }
+
+    [Fact]
+    public async Task SetStartScene_UpdatesProjectAndPresentsResult()
+    {
+        Project project = new() { Title = "Story" };
+        project.AddScene("Opening");
+        Scene alternate = project.AddScene("Alternate opening");
+        _session.SetProject(new PassThroughProjectHistory(project), Path.GetTempPath(), isSaved: true);
+
+        using CancellationTokenSource cancellation = new();
+
+        SceneEditResult result = Assert.IsType<SceneEditResult>(
+            await _coordinator.SetStartSceneAsync(alternate.Id, cancellation.Token));
+
+        Assert.Equal(SceneEditStatus.Succeeded, result.Status);
+        Assert.Equal(alternate.Id, project.StartSceneId);
+
+        await _results.Received(1).PresentAsync(
+            Arg.Is<SceneEditResult>(received => ReferenceEquals(received, result)),
+            cancellation.Token);
+    }
+
+    [Fact]
+    public async Task MoveScene_UpdatesOrderWithoutPresentingResult()
+    {
+        Project project = new() { Title = "Story" };
+        Scene opening = project.AddScene("Opening");
+        Scene alternate = project.AddScene("Alternate opening");
+        _session.SetProject(new PassThroughProjectHistory(project), Path.GetTempPath(), isSaved: true);
+
+        SceneDragRequest request = Assert.IsType<SceneDragRequest>(_coordinator.BeginMove(alternate.Id));
+
+        SceneEditResult result = _coordinator.MoveScene(request, 0);
+
+        Assert.Equal(SceneEditStatus.Succeeded, result.Status);
+        Assert.Same(alternate, project.Scenes[0]);
+        Assert.Same(opening, project.Scenes[1]);
+        Assert.Equal(opening.Id, project.StartSceneId);
+
+        await AssertPresenterNotCalledAsync();
     }
 
     [Theory]
@@ -316,7 +367,11 @@ public sealed class SceneInteractionCoordinatorTests
         await _deletion.DidNotReceive().ExecuteAsync(
             Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
-
+    public void Dispose()
+    {
+        _history.Dispose();
+        _session.Dispose();
+    }
     private Task<SceneEditResult?> ExecuteAsync(string operation,
         CancellationToken cancellationToken = default)
     {
