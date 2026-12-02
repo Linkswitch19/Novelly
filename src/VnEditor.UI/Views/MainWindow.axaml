@@ -5,16 +5,23 @@
         xmlns:components="using:VnEditor.UI.Views.MainWindowComponents"
         x:Class="VnEditor.UI.Views.MainWindow"
         x:DataType="vm:MainViewModel"
-        Width="1280" Height="800"
-        MinWidth="960" MinHeight="640"
+        Width="1280"
+        Height="800"
+        MinWidth="960"
+        MinHeight="640"
         Background="#F4F6FA"
         RequestedThemeVariant="Light"
         Title="{Binding WindowTitle}">
 
 	<Window.KeyBindings>
-		<KeyBinding Gesture="Ctrl+N" Command="{Binding FileMenu.NewCommand}" />
-		<KeyBinding Gesture="Ctrl+O" Command="{Binding FileMenu.OpenCommand}" />
-		<KeyBinding Gesture="Ctrl+S" Command="{Binding FileMenu.SaveCommand}" />
+		<KeyBinding Gesture="Ctrl+N"
+                    Command="{Binding FileMenu.NewCommand}" />
+
+		<KeyBinding Gesture="Ctrl+O"
+                    Command="{Binding FileMenu.OpenCommand}" />
+
+		<KeyBinding Gesture="Ctrl+S"
+                    Command="{Binding FileMenu.SaveCommand}" />
 	</Window.KeyBindings>
 
 	<DockPanel LastChildFill="True">
@@ -30,22 +37,29 @@
 				<ColumnDefinition Width="1.3*" MinWidth="220" />
 			</Grid.ColumnDefinitions>
 
-			<!-- Navigazione e media condividono il ViewModel del progetto. -->
-			<Grid Grid.Column="0" DataContext="{Binding ProjectPanel}">
+			<!-- Navigazione e scene ricevono MainViewModel; Media riceve ProjectPanel. -->
+			<Grid Grid.Column="0">
 				<Grid.RowDefinitions>
-					<RowDefinition Height="*" MinHeight="200" />
+					<RowDefinition Height="1.8*" MinHeight="300" />
 					<RowDefinition Height="6" />
 					<RowDefinition Height="1.3*" MinHeight="260" />
 				</Grid.RowDefinitions>
 
 				<panels:ScenesPanelView Grid.Row="0" />
-				<GridSplitter Grid.Row="1" Background="#E6EAF2"
-                              ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" />
-				<panels:MediaPanelView Grid.Row="2" />
+
+				<GridSplitter Grid.Row="1"
+                              Background="#E6EAF2"
+                              ResizeDirection="Rows"
+                              ResizeBehavior="PreviousAndNext" />
+
+				<panels:MediaPanelView Grid.Row="2"
+                                      DataContext="{Binding ProjectPanel}" />
 			</Grid>
 
-			<GridSplitter Grid.Column="1" Background="#E6EAF2"
-                          ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+			<GridSplitter Grid.Column="1"
+                          Background="#E6EAF2"
+                          ResizeDirection="Columns"
+                          ResizeBehavior="PreviousAndNext" />
 
 			<!-- Anteprima e timeline occupano la colonna centrale. -->
 			<Grid Grid.Column="2">
@@ -56,13 +70,19 @@
 				</Grid.RowDefinitions>
 
 				<panels:PreviewPanelView Grid.Row="0" />
-				<GridSplitter Grid.Row="1" Background="#E6EAF2"
-                              ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" />
+
+				<GridSplitter Grid.Row="1"
+                              Background="#E6EAF2"
+                              ResizeDirection="Rows"
+                              ResizeBehavior="PreviousAndNext" />
+
 				<panels:TimelinePanelView Grid.Row="2" />
 			</Grid>
 
-			<GridSplitter Grid.Column="3" Background="#E6EAF2"
-                          ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+			<GridSplitter Grid.Column="3"
+                          Background="#E6EAF2"
+                          ResizeDirection="Columns"
+                          ResizeBehavior="PreviousAndNext" />
 
 			<panels:DetailsPanelView Grid.Column="4" />
 		</Grid>

@@ -1,0 +1,62 @@
+﻿<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:VnEditor.UI.ViewModels"
+        x:Class="VnEditor.UI.Views.Dialogs.SceneNameDialogView"
+        x:DataType="vm:SceneNameDialogViewModel"
+        Title="{Binding Title}"
+        Width="480"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        RequestedThemeVariant="Light"
+        Background="#F4F6FA">
+
+    <Window.KeyBindings>
+        <KeyBinding Gesture="Escape"
+                    Command="{Binding CancelCommand}" />
+    </Window.KeyBindings>
+
+    <StackPanel Margin="24" Spacing="20">
+        <StackPanel Spacing="8">
+            <TextBlock Text="{Binding Title}"
+                       FontSize="24"
+                       FontWeight="SemiBold"
+                       Foreground="#111D57"
+                       TextWrapping="Wrap" />
+
+            <TextBlock Text="Choose a name for this scene."
+                       Foreground="#66718B"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Spacing="6">
+            <TextBlock Text="Scene name"
+                       FontWeight="Medium"
+                       Foreground="#1C2850" />
+
+            <TextBox x:Name="SceneNameTextBox"
+                     Text="{Binding SceneName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     PlaceholderText="Enter a scene name" />
+
+            <TextBlock Text="{Binding ValidationMessage}"
+                       MinHeight="18"
+                       FontSize="12"
+                       Foreground="#66718B"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Spacing="8">
+            <Button Content="Cancel"
+                    MinWidth="90"
+                    Command="{Binding CancelCommand}" />
+
+            <Button Content="{Binding ConfirmationText}"
+                    MinWidth="90"
+                    IsDefault="True"
+                    Command="{Binding ConfirmCommand}" />
+        </StackPanel>
+    </StackPanel>
+</Window>

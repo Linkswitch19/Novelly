@@ -1,41 +1,77 @@
 ﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:VnEditor.UI.ViewModels"
+             xmlns:scenes="using:VnEditor.UI.Views.MainWindowPanels.Scenes"
              x:Class="VnEditor.UI.Views.MainWindowPanels.ScenesPanelView"
-             x:DataType="vm:ProjectPanelViewModel">
-    <Border Padding="16" Background="White"
-            BorderBrush="#D9DEEA" BorderThickness="1" CornerRadius="6">
-		<StackPanel Spacing="10">
-			<TextBlock Text="Project" FontSize="22" FontWeight="Medium"
-					   Foreground="#111D57" Margin="12,4,0,12" />
+             x:DataType="vm:MainViewModel">
 
-			<Grid Height="48">
-				<Border Background="#E9EDFF" CornerRadius="8"
-						IsVisible="{Binding IsScenesSelected}" />
-				<Button Command="{Binding SelectScenesCommand}"
-						Background="Transparent" BorderThickness="0"
-						Foreground="#1C2850" Padding="12,0"
-						HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
-					<StackPanel Orientation="Horizontal" Spacing="14">
-						<PathIcon Data="{StaticResource SceneIcon}" Width="20" Height="20" />
-						<TextBlock Text="Scenes" FontSize="16" VerticalAlignment="Center" />
-					</StackPanel>
-				</Button>
-			</Grid>
+	<Border Padding="16"
+            Background="White"
+            BorderBrush="#D9DEEA"
+            BorderThickness="1"
+            CornerRadius="6">
+		<Grid RowDefinitions="Auto,*">
+			<StackPanel Grid.Row="0" Spacing="6">
+				<TextBlock Text="Project"
+                           FontSize="22"
+                           FontWeight="Medium"
+                           Foreground="#111D57"
+                           Margin="12,4,0,8" />
 
-			<Grid Height="48">
-				<Border Background="#E9EDFF" CornerRadius="8"
-						IsVisible="{Binding IsStoryValuesSelected}" />
-				<Button Command="{Binding SelectStoryValuesCommand}"
-						Background="Transparent" BorderThickness="0"
-						Foreground="#1C2850" Padding="12,0"
-						HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
-					<StackPanel Orientation="Horizontal" Spacing="14">
-						<PathIcon Data="{StaticResource ValuesIcon}" Width="20" Height="20" />
-						<TextBlock Text="Story values" FontSize="16" VerticalAlignment="Center" />
-					</StackPanel>
-				</Button>
+				<Grid Height="36">
+					<Border Background="#E9EDFF"
+                            CornerRadius="8"
+                            IsVisible="{Binding ProjectPanel.IsScenesSelected}" />
+
+					<Button Command="{Binding ProjectPanel.SelectScenesCommand}"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="#1C2850"
+                            Padding="12,0"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left">
+						<StackPanel Orientation="Horizontal" Spacing="14">
+							<PathIcon Data="{StaticResource SceneIcon}"
+                                      Width="20"
+                                      Height="20" />
+
+							<TextBlock Text="Scenes"
+                                       FontSize="16"
+                                       VerticalAlignment="Center" />
+						</StackPanel>
+					</Button>
+				</Grid>
+
+				<Grid Height="36">
+					<Border Background="#E9EDFF"
+                            CornerRadius="8"
+                            IsVisible="{Binding ProjectPanel.IsStoryValuesSelected}" />
+
+					<Button Command="{Binding ProjectPanel.SelectStoryValuesCommand}"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="#1C2850"
+                            Padding="12,0"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left">
+						<StackPanel Orientation="Horizontal" Spacing="14">
+							<PathIcon Data="{StaticResource ValuesIcon}"
+                                      Width="20"
+                                      Height="20" />
+
+							<TextBlock Text="Story values"
+                                       FontSize="16"
+                                       VerticalAlignment="Center" />
+						</StackPanel>
+					</Button>
+				</Grid>
+			</StackPanel>
+
+			<Grid Grid.Row="1"
+                  Margin="0,12,0,0"
+                  IsVisible="{Binding ProjectPanel.IsScenesSelected}">
+				<scenes:SceneListView DataContext="{Binding ScenesPanel}" />
 			</Grid>
-		</StackPanel>
-    </Border>
+		</Grid>
+	</Border>
 </UserControl>

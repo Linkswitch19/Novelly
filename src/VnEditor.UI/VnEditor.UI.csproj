@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
 		<OutputType>WinExe</OutputType>
 		<TargetFramework>net10.0</TargetFramework>
@@ -37,11 +37,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<Content Include="..\..\resources\renpy_template\game\**\*"
-				 Exclude="..\..\resources\renpy_template\game\cache\**\*;
-                      ..\..\resources\renpy_template\game\saves\**\*;
-                      ..\..\resources\renpy_template\game\**\*.rpyc;
-                      ..\..\resources\renpy_template\game\**\*.rpymc">
+		<Content Include="..\..\resources\renpy_template\game\**\*" Exclude="..\..\resources\renpy_template\game\cache\**\*;&#xD;&#xA;                      ..\..\resources\renpy_template\game\saves\**\*;&#xD;&#xA;                      ..\..\resources\renpy_template\game\**\*.rpyc;&#xD;&#xA;                      ..\..\resources\renpy_template\game\**\*.rpymc">
 			<Link>resources\renpy_template\game\%(RecursiveDir)%(Filename)%(Extension)</Link>
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

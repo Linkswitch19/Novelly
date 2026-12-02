@@ -5,25 +5,27 @@ using VnEditor.Domain;
 
 namespace VnEditor.UI.ViewModels;
 /// <summary>
-/// Espone alla finestra il menu File, la navigazione e lo stato del progetto.
-/// Aggiorna il titolo dalla sessione e reimposta la selezione quando
-/// viene attivato un progetto diverso.
+/// Espone alla finestra il menu File, la navigazione,
+/// il pannello delle scene e lo stato del progetto.
+/// Aggiorna il titolo dalla sessione e reimposta la selezione
+/// quando viene attivato un progetto diverso.
 /// </summary>
 public sealed class MainViewModel : ViewModelBase, IDisposable
 {
     private readonly ProjectSession _session;
     private Project? _displayedProject;
-    public MainViewModel(WorkspaceSelection selection, ProjectPanelViewModel projectPanel,
-    ProjectSession session, FileMenuViewModel fileMenu)
+    public MainViewModel(WorkspaceSelection selection, ProjectPanelViewModel projectPanel, ProjectSession session, FileMenuViewModel fileMenu, ScenesPanelViewModel scenesPanel)
     {
         ArgumentNullException.ThrowIfNull(selection);
         ArgumentNullException.ThrowIfNull(projectPanel);
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(fileMenu);
+        ArgumentNullException.ThrowIfNull(scenesPanel);
 
         Selection = selection;
         ProjectPanel = projectPanel;
         FileMenu = fileMenu;
+        ScenesPanel = scenesPanel;
 
         this._session = session;
         this._displayedProject = session.Project;
@@ -31,6 +33,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         Selection.PropertyChanged += OnSelectionChanged;
         this._session.StateChanged += OnSessionStateChanged;
     }
+
+    public ProjectPanelViewModel ProjectPanel { get; }
+    public ScenesPanelViewModel ScenesPanel { get; }
 
     public FileMenuViewModel FileMenu { get; }
 
@@ -52,8 +57,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     }
 
     public WorkspaceSelection Selection { get; }
-
-    public ProjectPanelViewModel ProjectPanel { get; }
 
     public void Dispose()
     {

@@ -7,16 +7,17 @@ using Avalonia.Platform.Storage;
 using VnEditor.AppService.Interaction;
 using VnEditor.UI.ViewModels;
 using VnEditor.UI.Views.Dialogs;
+using VnEditor.AppService.Scenes;
 
 namespace VnEditor.UI.Dialogs;
 
 /// <summary>
-/// Implementa le interazioni dei progetti attraverso i dialoghi Avalonia
+/// Implementa le interazioni per progetti e scene attraverso dialoghi Avalonia
 /// e il selettore di cartelle di sistema.
 /// Mantiene il proprietario corretto durante l'apertura di dialoghi annidati
-/// e converte le selezioni in percorsi locali.
+/// e restituisce dati e decisioni senza modificare il progetto.
 /// </summary>
-public sealed class AvaloniaProjectDialogs : IProjectDialogs
+public sealed class AvaloniaProjectDialogs : IProjectDialogs,ISceneDialogs
 {
     /// <summary>
     /// Finestra attualmente usata come proprietaria dei nuovi dialoghi.
@@ -56,6 +57,27 @@ public sealed class AvaloniaProjectDialogs : IProjectDialogs
         NewProjectDialogView dialog = new(viewModel);
 
         return ShowDialogAsync<NewProjectRequest?>(dialog);
+    }
+
+    /// <summary>
+    /// Chiede il nome della scena e restituisce null in caso di annullamento.
+    /// </summary>
+    public Task<string?> ShowSceneNameAsync(string title, string confirmationText, string initialName = "")
+    {
+        SceneNameDialogViewModel viewModel = new(title, confirmationText, initialName);
+        SceneNameDialogView dialog = new(viewModel);
+
+        return ShowDialogAsync<string?>(dialog);
+    }
+    /// <summary>
+    /// Mostra il riepilogo dell'eliminazione e restituisce true soltanto alla conferma.
+    /// </summary>
+    public Task<bool> ConfirmSceneDeletionAsync(SceneDeletionInfo deletion)
+    {
+        SceneDeletionDialogViewModel viewModel = new(deletion);
+        SceneDeletionDialogView dialog = new(viewModel);
+
+        return ShowDialogAsync<bool>(dialog);
     }
 
     /// <summary>

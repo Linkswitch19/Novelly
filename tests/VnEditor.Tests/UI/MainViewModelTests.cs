@@ -1,89 +1,96 @@
-﻿using VnEditor.UI.Selection;
-using VnEditor.UI.ViewModels;
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
 using NSubstitute;
+using VnEditor.AppService.History;
 using VnEditor.AppService.Projects.Actions;
 using VnEditor.AppService.Sessions;
 using VnEditor.Domain;
 using VnEditor.Infrastructure.History;
+using VnEditor.UI.Scenes;
+using VnEditor.UI.Selection;
+using VnEditor.UI.ViewModels;
 
 namespace VnEditor.Tests.UI;
 
 /// <summary>
 /// Verifica la navigazione e la sincronizzazione del ViewModel principale
 /// con la sessione: progetto attivo, titolo e indicazione delle modifiche.
+/// Utilizza dipendenze isolate per ogni test e ne gestisce il rilascio.
 /// </summary>
-public sealed class MainViewModelTests
+public sealed class MainViewModelTests : IDisposable
 {
+    private readonly ProjectSession _session = new();
+    private readonly WorkspaceSelection _selection = new();
+
+    private readonly SessionProjectHistory _sessionHistory;
+    private readonly SceneListViewModel _sceneList;
+    private readonly ScenesPanelViewModel _scenesPanel;
+    private readonly ProjectPanelViewModel _projectPanel;
+    private readonly FileMenuViewModel _fileMenu;
+    private readonly MainViewModel _viewModel;
+
+    private readonly string _projectFolder =
+        Path.Combine(Path.GetTempPath(), "NovellyMainViewModelTests");
+
+    public MainViewModelTests()
+    {
+        _selection.SelectSection(ProjectSection.Scenes);
+
+        _sessionHistory = new SessionProjectHistory(_session);
+        _sceneList = new SceneListViewModel(_session, _sessionHistory, _selection);
+        _scenesPanel = CreateScenesPanel(_sceneList);
+        _projectPanel = new ProjectPanelViewModel(_selection);
+        _fileMenu = CreateFileMenu(_session);
+
+        _viewModel = new MainViewModel(
+            _selection, _projectPanel, _session, _fileMenu, _scenesPanel);
+    }
+
     [Fact]
     public void NavigationAndClear_UpdateSelectedSectionTitle()
     {
-        WorkspaceSelection selection = new();
-        selection.SelectSection(ProjectSection.Scenes);
-
-        using ProjectSession session = new();
-        using FileMenuViewModel fileMenu = CreateFileMenu(session);
-
-        ProjectPanelViewModel projectPanel = new(selection);
-        using MainViewModel viewModel = new(selection, projectPanel, session, fileMenu);
         int titleChangedCount = 0;
 
-        viewModel.PropertyChanged += (_, eventArgs) =>
+        _viewModel.PropertyChanged += (_, eventArgs) =>
         {
             if (eventArgs.PropertyName == nameof(MainViewModel.SelectedSectionTitle))
                 titleChangedCount++;
         };
 
-        projectPanel.SelectCharactersCommand.Execute(null);
+        _projectPanel.SelectCharactersCommand.Execute(null);
 
-        Assert.Equal("Characters", viewModel.SelectedSectionTitle);
+        Assert.Equal("Characters", _viewModel.SelectedSectionTitle);
 
-        selection.Clear();
+        _selection.Clear();
 
-        Assert.Equal("No selection", viewModel.SelectedSectionTitle);
+        Assert.Equal("No selection", _viewModel.SelectedSectionTitle);
         Assert.Equal(2, titleChangedCount);
     }
 
     [Fact]
     public void EmptySession_ShowsApplicationTitle()
     {
-        using ProjectSession session = new();
-        using FileMenuViewModel fileMenu = CreateFileMenu(session);
-
-        WorkspaceSelection selection = new();
-        ProjectPanelViewModel projectPanel = new(selection);
-        using MainViewModel viewModel = new(selection, projectPanel, session, fileMenu);
-
-        Assert.False(viewModel.HasProject);
-        Assert.Equal(string.Empty, viewModel.ProjectTitle);
-        Assert.Equal("Novelly", viewModel.WindowTitle);
+        Assert.False(_viewModel.HasProject);
+        Assert.Equal(string.Empty, _viewModel.ProjectTitle);
+        Assert.Equal("Novelly", _viewModel.WindowTitle);
     }
 
     [Theory]
     [InlineData(true, "My story - Novelly")]
     [InlineData(false, "My story * - Novelly")]
-    public void ProjectActivation_UpdatesTitleAndNotifiesBindings(
-        bool isSaved, string expectedTitle)
+    public void ProjectActivation_UpdatesTitleAndNotifiesBindings(bool isSaved, string expectedTitle)
     {
-        using ProjectSession session = new();
-        using FileMenuViewModel fileMenu = CreateFileMenu(session);
-
-        WorkspaceSelection selection = new();
-        ProjectPanelViewModel projectPanel = new(selection);
-        using MainViewModel viewModel = new(selection, projectPanel, session, fileMenu);
-
         List<string?> changedProperties = [];
-        viewModel.PropertyChanged += (_, eventArgs) =>
+
+        _viewModel.PropertyChanged += (_, eventArgs) =>
             changedProperties.Add(eventArgs.PropertyName);
 
-        Project project = new() { Title = "My story" };
-        PassThroughProjectHistory history = new(project);
-        string projectFolder = Path.Combine(Path.GetTempPath(), "NovellyMainViewModelTests");
+        ActivateProject(isSaved);
 
-        session.SetProject(history, projectFolder, isSaved);
-
-        Assert.True(viewModel.HasProject);
-        Assert.Equal("My story", viewModel.ProjectTitle);
-        Assert.Equal(expectedTitle, viewModel.WindowTitle);
+        Assert.True(_viewModel.HasProject);
+        Assert.Equal("My story", _viewModel.ProjectTitle);
+        Assert.Equal(expectedTitle, _viewModel.WindowTitle);
 
         Assert.Contains(nameof(MainViewModel.HasProject), changedProperties);
         Assert.Contains(nameof(MainViewModel.ProjectTitle), changedProperties);
@@ -93,41 +100,63 @@ public sealed class MainViewModelTests
     [Fact]
     public void HistoryEditAndSave_UpdateTitleWithoutResettingNavigation()
     {
-        using ProjectSession session = new();
-        using FileMenuViewModel fileMenu = CreateFileMenu(session);
-
-        WorkspaceSelection selection = new();
-        ProjectPanelViewModel projectPanel = new(selection);
-        using MainViewModel viewModel = new(selection, projectPanel, session, fileMenu);
-
-        Project project = new() { Title = "My story" };
-        PassThroughProjectHistory history = new(project);
-        string projectFolder = Path.Combine(Path.GetTempPath(), "NovellyMainViewModelTests");
-
-        session.SetProject(history, projectFolder, isSaved: true);
-        projectPanel.SelectCharactersCommand.Execute(null);
+        ActivateProject();
+        _projectPanel.SelectCharactersCommand.Execute(null);
 
         List<string?> changedProperties = [];
-        viewModel.PropertyChanged += (_, eventArgs) =>
+
+        _viewModel.PropertyChanged += (_, eventArgs) =>
             changedProperties.Add(eventArgs.PropertyName);
 
-        history.Edit("Rename project", currentProject => currentProject.Title = "Updated story");
+        _sessionHistory.Edit(
+            "Rename project", project => project.Title = "Updated story");
 
-        Assert.Equal("Updated story", viewModel.ProjectTitle);
-        Assert.Equal("Updated story * - Novelly", viewModel.WindowTitle);
-        Assert.Equal("Characters", viewModel.SelectedSectionTitle);
+        Assert.Equal("Updated story", _viewModel.ProjectTitle);
+        Assert.Equal("Updated story * - Novelly", _viewModel.WindowTitle);
+        Assert.Equal("Characters", _viewModel.SelectedSectionTitle);
+
         Assert.Contains(nameof(MainViewModel.ProjectTitle), changedProperties);
         Assert.Contains(nameof(MainViewModel.WindowTitle), changedProperties);
 
         changedProperties.Clear();
 
-        long savePoint = session.CaptureSavePoint();
-        bool accepted = session.TryMarkSaved(savePoint, projectFolder);
+        long savePoint = _session.CaptureSavePoint();
+        bool accepted = _session.TryMarkSaved(savePoint, _projectFolder);
 
         Assert.True(accepted);
-        Assert.Equal("Updated story - Novelly", viewModel.WindowTitle);
-        Assert.Equal("Characters", viewModel.SelectedSectionTitle);
+        Assert.Equal("Updated story - Novelly", _viewModel.WindowTitle);
+        Assert.Equal("Characters", _viewModel.SelectedSectionTitle);
         Assert.Contains(nameof(MainViewModel.WindowTitle), changedProperties);
+    }
+
+    public void Dispose()
+    {
+        _scenesPanel.Dispose();
+        _viewModel.Dispose();
+        _sceneList.Dispose();
+        _fileMenu.Dispose();
+        _sessionHistory.Dispose();
+        _session.Dispose();
+    }
+
+    private void ActivateProject(bool isSaved = true)
+    {
+        Project project = new() { Title = "My story" };
+        PassThroughProjectHistory history = new(project);
+
+        _session.SetProject(history, _projectFolder, isSaved);
+    }
+
+    private static ScenesPanelViewModel CreateScenesPanel(SceneListViewModel sceneList)
+    {
+        ICreateSceneInteraction creation = Substitute.For<ICreateSceneInteraction>();
+        IRenameSceneInteraction rename = Substitute.For<IRenameSceneInteraction>();
+        IDeleteSceneInteraction deletion = Substitute.For<IDeleteSceneInteraction>();
+        ISceneEditResultPresenter results = Substitute.For<ISceneEditResultPresenter>();
+
+        SceneInteractionCoordinator interactions = new(creation, rename, deletion, results);
+
+        return new ScenesPanelViewModel(sceneList, interactions);
     }
 
     private static FileMenuViewModel CreateFileMenu(ProjectSession session)

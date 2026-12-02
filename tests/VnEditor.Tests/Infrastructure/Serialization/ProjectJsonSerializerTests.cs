@@ -9,7 +9,11 @@ using VnEditor.Infrastructure.Serialization;
 using Xunit;
 
 namespace VnEditor.Tests.Infrastructure.Serialization;
-
+/// <summary>
+/// Verifica la serializzazione e il ripristino del progetto.
+/// Controlla tipi supportati, identità e contatori,
+/// anche dopo la rinomina o l'eliminazione delle scene.
+/// </summary>
 public sealed class ProjectJsonSerializerTests
 {
     [Fact]
@@ -146,6 +150,108 @@ public sealed class ProjectJsonSerializerTests
         Assert.Equal("char_3", restored.AddCharacter("New").Id);
         Assert.Equal("espr_3", restoredCharacter.AddExpression("New", "new.png").Id);
         Assert.Equal("var_3", restored.AddTextVariable("New", "text").Id);
+    }
+
+    [Fact]
+    public void RenamedSceneRoundTripsWithStableIdAndBlocks()
+    {
+        Project original = new() { Title = "Story" };
+
+        Character character = original.AddCharacter("Anna");
+        Scene opening = original.AddScene("Original");
+        Scene ending = original.AddScene("Ending");
+
+        DialogueBlock dialogue = new()
+        {
+            CharacterId = character.Id,
+            Text = "Hello."
+        };
+
+        opening.Blocks.Add(dialogue);
+
+        string originalSceneId = opening.Id;
+        opening.Name = "Opening 🌅";
+
+        ProjectJsonSerializer serializer = new();
+        Project restored = serializer.Deserialize(serializer.Serialize(original));
+
+        Assert.Equal(2, restored.Scenes.Count);
+
+        Scene restoredOpening = restored.Scenes[0];
+        Scene restoredEnding = restored.Scenes[1];
+
+        Assert.Equal(originalSceneId, restoredOpening.Id);
+        Assert.Equal("Opening 🌅", restoredOpening.Name);
+        Assert.Equal(ending.Id, restoredEnding.Id);
+        Assert.Equal("Ending", restoredEnding.Name);
+        Assert.Equal(originalSceneId, restored.StartSceneId);
+        Assert.Equal(original.IdCounters, restored.IdCounters);
+
+        DialogueBlock restoredDialogue =
+            Assert.IsType<DialogueBlock>(Assert.Single(restoredOpening.Blocks));
+
+        Assert.Equal(dialogue.Id, restoredDialogue.Id);
+        Assert.Equal(character.Id, restoredDialogue.CharacterId);
+        Assert.Equal("Hello.", restoredDialogue.Text);
+        Assert.Empty(restoredEnding.Blocks);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeletedSceneRoundTripsWithConsistentStartAndCounters(bool deleteStartScene)
+    {
+        Project original = new() { Title = "Story" };
+
+        Scene first = original.AddScene("First");
+        Scene second = original.AddScene("Second");
+
+        Scene deleted = deleteStartScene ? first : second;
+        Scene survivor = deleteStartScene ? second : first;
+
+        Assert.True(original.RemoveScene(deleted.Id));
+
+        ProjectJsonSerializer serializer = new();
+        Project restored = serializer.Deserialize(serializer.Serialize(original));
+
+        Scene restoredSurvivor = Assert.Single(restored.Scenes);
+
+        Assert.Equal(survivor.Id, restoredSurvivor.Id);
+        Assert.Equal(survivor.Name, restoredSurvivor.Name);
+        Assert.Equal(survivor.Id, restored.StartSceneId);
+        Assert.Null(restored.FindScene(deleted.Id));
+        Assert.Equal(original.IdCounters, restored.IdCounters);
+
+        Scene nextScene = restored.AddScene("Next");
+
+        Assert.Equal("scene_3", nextScene.Id);
+        Assert.NotEqual(deleted.Id, nextScene.Id);
+        Assert.Equal(survivor.Id, restored.StartSceneId);
+    }
+
+    [Fact]
+    public void DeletingAllScenesRoundTripsWithoutResettingIds()
+    {
+        Project original = new() { Title = "Story" };
+
+        Scene first = original.AddScene("First");
+        Scene second = original.AddScene("Second");
+
+        Assert.True(original.RemoveScene(first.Id));
+        Assert.True(original.RemoveScene(second.Id));
+
+        ProjectJsonSerializer serializer = new();
+        Project restored = serializer.Deserialize(serializer.Serialize(original));
+
+        Assert.Empty(restored.Scenes);
+        Assert.Null(restored.StartSceneId);
+        Assert.Equal(original.IdCounters, restored.IdCounters);
+
+        Scene nextScene = restored.AddScene("New opening");
+
+        Assert.Equal("scene_3", nextScene.Id);
+        Assert.Equal(nextScene.Id, restored.StartSceneId);
+        Assert.Same(nextScene, Assert.Single(restored.Scenes));
     }
 
 }

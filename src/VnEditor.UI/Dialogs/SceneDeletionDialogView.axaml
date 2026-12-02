@@ -1,0 +1,94 @@
+﻿<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:VnEditor.UI.ViewModels"
+        x:Class="VnEditor.UI.Views.Dialogs.SceneDeletionDialogView"
+        x:DataType="vm:SceneDeletionDialogViewModel"
+        Title="Delete scene"
+        Width="600"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        RequestedThemeVariant="Light"
+        Background="#F4F6FA">
+
+    <Window.KeyBindings>
+        <KeyBinding Gesture="Escape"
+                    Command="{Binding CancelCommand}" />
+    </Window.KeyBindings>
+
+    <Grid Margin="24" RowDefinitions="Auto,*,Auto">
+        <TextBlock Grid.Row="0"
+                   Text="Delete scene"
+                   Margin="0,0,0,20"
+                   FontSize="24"
+                   FontWeight="SemiBold"
+                   Foreground="#111D57" />
+
+        <ScrollViewer Grid.Row="1"
+                      MaxHeight="440"
+                      HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="16">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="{Binding SceneName}"
+                               FontSize="18"
+                               FontWeight="Medium"
+                               Foreground="#1C2850"
+                               TextWrapping="Wrap" />
+
+                    <TextBlock Text="{Binding SceneId}"
+                               FontSize="12"
+                               Foreground="#66718B"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+
+                <TextBlock Text="{Binding Message}"
+                           Foreground="#1C2850"
+                           TextWrapping="Wrap" />
+
+                <Border Padding="12"
+                        Background="#E9EDFF"
+                        CornerRadius="6"
+                        IsVisible="{Binding HasStartSceneMessage}">
+                    <TextBlock Text="{Binding StartSceneMessage}"
+                               Foreground="#1C2850"
+                               TextWrapping="Wrap" />
+                </Border>
+
+                <TextBlock Text="{Binding ReferencesMessage}"
+                           FontWeight="Medium"
+                           Foreground="#1C2850"
+                           TextWrapping="Wrap" />
+
+                <ItemsControl ItemsSource="{Binding ReferenceDescriptions}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <TextBlock Text="{Binding .}"
+                                       Margin="0,0,0,10"
+                                       Foreground="#66718B"
+                                       TextWrapping="Wrap" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="2"
+                    Margin="0,20,0,0"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Spacing="8">
+            <Button Content="Cancel"
+                    MinWidth="90"
+                    IsDefault="True"
+                    Command="{Binding CancelCommand}" />
+
+            <Button Content="Delete"
+                    MinWidth="90"
+                    Background="#B3261E"
+                    Foreground="White"
+                    Command="{Binding DeleteCommand}" />
+        </StackPanel>
+    </Grid>
+</Window>
